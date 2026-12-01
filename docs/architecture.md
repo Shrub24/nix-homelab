@@ -315,7 +315,7 @@ Automation boundaries:
 Operator commands:
 
 - `nix run .#update` — one fzf list over flake inputs and registered package updates, applying only what is accepted.
-- `nix run .#update-packages` — the scriptable batch; `-- --check` reports newer releases without fetching or editing anything, and named packages limit the run.
+- `nix run .#update-all` — the scriptable batch; `-- --check` reports newer releases without fetching or editing anything, and named packages limit the run.
 
 Adding a new locally owned package:
 

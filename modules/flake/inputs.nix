@@ -36,9 +36,7 @@
     nix-index-database.inputs.nixpkgs.follows = "nixpkgs";
     # degoog's dependency expression is generated from its Bun lockfile; the
     # generator is ours so a degoog bump cannot change the artifact's shape.
-    # Pinned to a release, like degoog: Renovate's custom regex manager tracks
-    # the tag, and a bump that changes the generated output is then visible as a
-    # failing `check-degoog-bun-deps` rather than a silent divergence.
+    # The CI batch moves the tag before regenerating degoog's dependency expression.
     bun2nix.url = "github:nix-community/bun2nix/2.1.2";
     bun2nix.inputs.nixpkgs.follows = "nixpkgs";
     bun2nix.inputs.flake-parts.follows = "flake-parts";

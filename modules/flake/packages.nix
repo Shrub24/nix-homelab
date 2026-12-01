@@ -2,6 +2,8 @@
 # published unfiltered so `nix build .#host-<host>` resolves from any system.
 top@{ inputs, ... }:
 {
+  ci.updates.packages.windows-dj-setup = { };
+
   perSystem =
     {
       pkgs,

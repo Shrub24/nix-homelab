@@ -6,11 +6,10 @@
   ...
 }:
 {
+  # Regenerate bun.nix in the same transaction as a move of the release input.
+  ci.updates.packages.degoog = { };
+
   flake-file.inputs.degoog = {
-    # A release, not a branch: the tag is what Renovate's custom regex manager
-    # tracks (renovate.json). A tag bump that changes `bun.lock` must regenerate
-    # `pkgs/degoog/bun.nix` in the same change, or the fixed-output hash fails
-    # with no hint at the cause.
     url = "github:degoog-org/degoog/1.1.1";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.flake-parts.follows = "flake-parts";

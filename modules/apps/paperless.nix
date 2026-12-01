@@ -233,6 +233,9 @@ _: {
             database.createLocally = lib.mkDefault false;
             configureTika = lib.mkDefault false;
             openMPThreadingWorkaround = lib.mkDefault true;
+            # Every language, so the package is the one cache.nixos.org builds; a subset
+            # derived from PAPERLESS_OCR_LANGUAGE rebuilds Paperless and its test suite.
+            tesseractLanguages = null;
 
             settings = {
               PAPERLESS_LOGLEVEL = "debug";

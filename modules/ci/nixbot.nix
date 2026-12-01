@@ -130,7 +130,8 @@ in
           };
           niks3 = {
             enable = true;
-            package = inputs.niks3.packages.${pkgs.stdenv.hostPlatform.system}.default;
+            # nix-fleet's build leaves cache.nixos.org paths to cache.nixos.org.
+            package = inputs.nix-fleet.packages.${pkgs.stdenv.hostPlatform.system}.niks3;
             serverUrl = config.repo.web.catalog."niks3-write".endpoint.url;
             authTokenFile = runtimePath "cache_token";
           };

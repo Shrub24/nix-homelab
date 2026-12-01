@@ -2142,7 +2142,7 @@ build time rather than at request time.
 
 ## D-079: The Bifrost gateway mechanism moves to nix-fleet; this repository keeps its policy
 
-**Status:** Accepted
+**Status:** Superseded by D-137
 
 **Context:**
 
@@ -3770,3 +3770,23 @@ journal checkpoint resumes from the last record read.
   `docs/contracts/nix-gc.md`
 - `modules/flake/base.nix`, `modules/hosts/la-admin-1/default.nix`,
   `tests/check-build-account-contract.sh`
+
+## D-137: Use the NixOS Bifrost unit without moving gateway state
+
+**Status:** Accepted
+
+NixOS now provides the Bifrost service. Keeping the fleet's service implementation
+would duplicate the unit only to preserve its option names. Native `settings`
+expresses the same startup document, ordered OTel and Voyage entries, and SQLite
+configuration; the native `environmentFile` retains the SOPS binding. The fleet
+still supplies the package and ABI-matched Voyage plugin, local endpoint, and
+failure registration.
+
+The native unit requires `stateDir` under `/var/lib`. Bind the existing
+`/srv/data/bifrost/app` into the unit at its native state path and keep its fixed
+`bifrost` account. This avoids moving or re-owning the database and leaves the
+backup and restore path unchanged. The bind is private to the service; no host
+filesystem alias is needed.
+
+**References:** `modules/ai/bifrost.nix`,
+`tests/check-bifrost-gateway-contract.sh`, D-076, D-078, D-079.

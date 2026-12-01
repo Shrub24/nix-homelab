@@ -7,10 +7,8 @@ set -euo pipefail
 # The gateway runs natively from nix-fleet's dynamically linked build, because
 # request filters load as native Go plugins and Go's plugin loader needs the
 # binary's package hashes to match the plugin's — the upstream image is static
-# and no published variant is dynamic (maximhq/bifrost#2586). nix-fleet owns the
-# mechanism (runtime package, service account, application directory, startup
-# configuration installation, unit lifecycle, failure notification); this
-# repository owns the policy layered on it.
+# and no published variant is dynamic (maximhq/bifrost#2586). NixOS owns the
+# native service; Homelab binds its existing state, account and gateway policy.
 #
 # This check is evaluation-only on purpose: it pins the interface this
 # repository owns (which binary the unit runs, what the rendered configuration
@@ -31,14 +29,15 @@ HOST="${1:-oci-melb-1}"
 json="$(
   nix eval --json --no-write-lock-file --apply 'c: let
   in {
-    renderedConfig = c.services.bifrost.renderedConfig;
-    renderedConfigFile = c.services.bifrost.renderedConfigFile;
-    runtimePackageName = c.services.bifrost.package.name;
-    dataDir = c.services.bifrost.dataDir;
+    settings = c.services.bifrost.settings;
+    stateDir = toString c.services.bifrost.stateDir;
+    backupPaths = c.services.state-backups.services.bifrost.paths;
+    unitState = let u = c.systemd.services.bifrost; in {
+      inherit (u.serviceConfig) User DynamicUser BindPaths;
+      inherit (u.unitConfig) RequiresMountsFor;
+    };
+    runtimePackage = toString c.services.bifrost.package;
     execStart = c.systemd.services.bifrost.serviceConfig.ExecStart;
-    preStart = c.systemd.services.bifrost.preStart;
-    serviceUser = c.systemd.services.bifrost.serviceConfig.User;
-    readWritePaths = c.systemd.services.bifrost.serviceConfig.ReadWritePaths or [ ];
     restartTriggers = c.systemd.services.bifrost.restartTriggers or [ ];
     secretsFile = toString c.services.bifrost.secretFiles.host;
     pluginPackage = c.repo.packages.bifrost-voyage-plugin;
@@ -68,23 +67,18 @@ host, path = sys.argv[1], sys.argv[2]
 got = json.load(open(path))
 errs = []
 
-rendered = got["renderedConfig"]
+rendered = got["settings"]
 # Governance routing and dashboard authentication require a persistent store;
 # config.json remains the startup authority even when that store is enabled.
 store = rendered.get("config_store", {})
 if store.get("enabled") is not True:
     errs.append("config_store must be enabled for governance and dashboard authentication")
-if store.get("type") != "sqlite" or store.get("config", {}).get("path") != f"{got['dataDir']}/config.db":
+if store.get("type") != "sqlite" or store.get("config", {}).get("path") != f"{got['stateDir']}/config.db":
     errs.append(f"config_store must use the application directory's SQLite database: {store!r}")
 if rendered.get("source_of_truth") != "config.json":
     errs.append("source_of_truth must remain config.json")
-rendered_file = got["renderedConfigFile"]
-if not rendered_file.endswith("bifrost-config.json"):
-    errs.append(f"renderedConfigFile {rendered_file!r} is not the rendered config document")
 
-# VE-1: the normalizer is registered exactly once, as a native plugin, and the
-# registration is what the runtime loads rather than a restated document. Only
-# `services.bifrost.plugins` may own the plugins member.
+# VE-1: the normalizer is registered exactly once, as a native plugin.
 plugins = [p for p in rendered.get("plugins", []) if p.get("name") == "voyage-normalizer"]
 if len(plugins) != 1:
     errs.append(f"voyage-normalizer must appear exactly once in the rendered config, found {len(plugins)}")
@@ -136,46 +130,23 @@ for rid, rule in rules.items():
             f"(chain {sorted(fallback_providers)}): a provider-wide failure would not be recovered"
         )
 
-# VE-3: the runtime is nix-fleet's binary driven by flags, not a container, and
-# the fleet module is what installs the startup configuration.
 exec_start = got["execStart"]
-if "/bin/bifrost-http" not in exec_start:
-    errs.append(f"unit does not run bifrost-http: {exec_start!r}")
-if "podman" in exec_start:
-    errs.append(f"unit still starts a container: {exec_start!r}")
-for flag in ("-app-dir ", "-host ", "-port "):
-    if flag not in exec_start:
-        errs.append(f"unit is missing {flag!r} in {exec_start!r}")
-if not got["containerAbsent"]:
-    errs.append("a bifrost oci-containers entry must not exist alongside the native unit")
-if got["serviceUser"] != "bifrost":
-    errs.append(f"service account {got['serviceUser']!r}, want a dedicated unprivileged account")
-if not got["runtimePackageName"].startswith("bifrost-"):
-    errs.append(f"runtime package name {got['runtimePackageName']!r} is not the fleet gateway build")
+if not exec_start.startswith(got["runtimePackage"] + "/bin/bifrost-http ") or not got["containerAbsent"]:
+    errs.append("the native unit must be the only gateway and run the selected package")
 
-# `dataDir` is the application directory itself. The fleet module writes the
-# startup configuration into it and confines writes to it, so both halves are
-# observable from the runtime definition rather than from our own options.
-app_dir = re.search(r"-app-dir (\S+)", exec_start)
-if app_dir is None:
-    errs.append(f"unit has no -app-dir in {exec_start!r}")
-else:
-    if app_dir.group(1) != got["dataDir"]:
-        errs.append(f"-app-dir {app_dir.group(1)!r} is not dataDir {got['dataDir']!r}")
-    if f"{got['dataDir']}/config.json" not in got["preStart"]:
-        errs.append(f"startup configuration is not installed into dataDir: {got['preStart']!r}")
-if got["readWritePaths"] != [got["dataDir"]]:
-    errs.append(
-        f"ReadWritePaths {got['readWritePaths']!r} must be exactly the application directory"
-    )
+# Keep the existing state, backup source and filesystem identity across migration.
+app_dir = "/srv/data/bifrost/app"
+unit = got["unitState"]
+if unit["DynamicUser"] or unit["User"] != "bifrost":
+    errs.append(f"state must stay owned by the fixed bifrost account: {unit!r}")
+if (
+    f"{app_dir}:{got['stateDir']}" not in unit["BindPaths"]
+    or app_dir not in unit["RequiresMountsFor"]
+    or got["backupPaths"] != [app_dir]
+):
+    errs.append("Bifrost and its backup must use the same existing state directory")
 
-# What recreates the process on a change. The rendered configuration half is the
-# fleet module's (the document is content-addressed, so a settings or plugin edit
-# moves it); the credential half is ours, because the rendered environment file
-# sits at a stable path and systemd cannot see its content change ('s blind
-# spot, in a native unit).
-if rendered_file not in got["restartTriggers"]:
-    errs.append(f"the rendered configuration is not a restart trigger: {got['restartTriggers']!r}")
+# The rendered credential file keeps the same runtime path on rotation.
 if got["secretsFile"] not in got["restartTriggers"]:
     errs.append(
         f"the secret file {got['secretsFile']!r} is not a restart trigger, so a credential "

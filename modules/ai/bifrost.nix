@@ -38,12 +38,9 @@ in
       # name resolves to a bridge gateway the input chain does not admit.
       serviceNetwork = (import ../../policy/globals.nix).serviceNetwork;
 
-      # `plugins` is owned by services.bifrost.plugins below, so it is dropped here.
-      gatewaySettings = builtins.removeAttrs (builtins.fromJSON (
-        builtins.readFile ../../policy/bifrost-config.json
-      )) [ "plugins" ];
+      gatewaySettings = builtins.fromJSON (builtins.readFile ../../policy/bifrost-config.json);
 
-      appDir = cfg.dataDir;
+      appDir = "/srv/data/bifrost/app";
       logsDir = "${appDir}/logs";
       logsDbPath = "${appDir}/logs.db";
       cacheDir = "${appDir}/cache";
@@ -78,40 +75,50 @@ in
         services.bifrost = {
           port = lib.mkDefault canonicalPort;
 
-          # The application directory itself: the runtime resolves config.json and its state here.
-          dataDir = lib.mkDefault "/srv/data/bifrost/app";
-
           # Tailnet peers and the service address both reach this listener; the firewall picks which are admitted.
           host = "0.0.0.0";
-
-          settings = gatewaySettings;
-
           environmentFile = config.sops.templates."bifrost.environment".path;
 
-          plugins = {
-            otel = {
-              config = {
+          settings = gatewaySettings // {
+            config_store = {
+              enabled = true;
+              type = "sqlite";
+              config.path = "${cfg.stateDir}/config.db";
+            };
+            plugins = [
+              {
+                name = "otel";
                 enabled = true;
-                traces_enabled = true;
-                protocol = "http";
-                trace_type = "genai_extension";
-                service_name = "bifrost";
-                export_timeout = 5;
-                disable_content_logging = true;
-                collector_url = lib.mkDefault "${otlpGateway}/v1/traces";
-              };
-            };
-
-            # Strips `encoding_format: "float"`, which Voyage rejects; docs-mcp hardcodes it.
-            voyage-normalizer = {
-              path = "${config.repo.packages.bifrost-voyage-plugin}/lib/bifrost/voyage.so";
-              placement = "post_builtin";
-            };
+                placement = "post_builtin";
+                order = 0;
+                config = {
+                  enabled = true;
+                  traces_enabled = true;
+                  protocol = "http";
+                  trace_type = "genai_extension";
+                  service_name = "bifrost";
+                  export_timeout = 5;
+                  disable_content_logging = true;
+                  collector_url = "${otlpGateway}/v1/traces";
+                };
+              }
+              {
+                name = "voyage-normalizer";
+                enabled = true;
+                placement = "post_builtin";
+                order = 0;
+                config = { };
+                path = "${config.repo.packages.bifrost-voyage-plugin}/lib/bifrost/voyage.so";
+              }
+            ];
           };
         };
 
-        assertions = [
-        ];
+        users.groups.bifrost = { };
+        users.users.bifrost = {
+          isSystemUser = true;
+          group = "bifrost";
+        };
 
         sops.templates."bifrost.environment" = {
           owner = "root";
@@ -201,6 +208,7 @@ in
 
         systemd = {
           tmpfiles.rules = [
+            "d ${appDir} 0700 bifrost bifrost - -"
             "d ${logsDir} 0700 bifrost bifrost - -"
             "d ${cacheDir} 0700 bifrost bifrost - -"
             "d ${vectorDir} 0700 bifrost bifrost - -"
@@ -213,6 +221,15 @@ in
           services.bifrost = {
             wants = [ "sops-install-secrets.service" ];
             after = [ "sops-install-secrets.service" ];
+            unitConfig.RequiresMountsFor = [ appDir ];
+            serviceConfig = {
+              DynamicUser = lib.mkForce false;
+              User = "bifrost";
+              Group = "bifrost";
+              ProtectSystem = "strict";
+              StateDirectoryMode = "0700";
+              BindPaths = [ "${appDir}:${cfg.stateDir}" ];
+            };
           };
         };
       };

@@ -11,7 +11,6 @@ in
 
   ci = {
     nixPackage = home-forge.config.nix.package;
-    niks3Package = config.flake.packages.${config.ci.instance.system}.niks3;
     retention = {
       systems = [
         "x86_64-linux"

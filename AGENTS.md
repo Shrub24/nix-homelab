@@ -307,7 +307,7 @@ jj describe -m "feat: ..."  # local description, no branch
 Fileset-directed (non-interactive):
 
 ```sh
-jj split -p -r @ -o main@origin -m "wip: deps" policy/oci-images.nix openspec/changes/nvfetcher-*
+jj split -p -r @ -o main@origin -m "wip: deps" policy/oci-images.nix openspec/changes/<change>
 ```
 
 - `-p` — both parts become siblings (same parent), not parent/child

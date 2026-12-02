@@ -22,7 +22,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       # Deployment joins the tailnet with its own identity. The build
       # coordinator key is a build credential and never becomes a deployment
       # key; this path authorizes activation, not building.

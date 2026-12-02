@@ -38,6 +38,6 @@ in
     memos.url = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@83f32e08257b66fbd971ac8d7645f5b38d52e85d/svg/memos.svg";
     search.url = "https://raw.githubusercontent.com/degoog-org/degoog/1.1.0/src/public/images/degoog-logo.svg";
     paperless.url = "https://cdn.jsdelivr.net/gh/selfhst/icons@02dd039d62a8e7132f4828e69162fca30bd43bb5/svg/paperless-ngx.svg";
-    tududi.url = "https://cdn.jsdelivr.net/gh/selfhst/icons@02dd039d62a8e7132f4828e69162fca30bd43bb5/svg/tududi-light.svg";
+    opentodo.url = "https://raw.githubusercontent.com/OpenTodoApp/OpenTodo/3adf1696197f5f397c2428939b8702185e41f369/web/public/favicon.svg";
   };
 }

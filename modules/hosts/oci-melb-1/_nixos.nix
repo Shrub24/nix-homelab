@@ -73,9 +73,7 @@ in
 
     memos.secretFiles.oidc = ../../../secrets/hosts/oci-melb-1/oidc.yaml;
 
-    tududi.secretFiles = {
-      oidc = ../../../secrets/hosts/oci-melb-1/oidc.yaml;
-    };
+    opentodo.secretFiles.oidc = ../../../secrets/hosts/oci-melb-1/oidc.yaml;
 
     homarr = {
       secretFiles = {

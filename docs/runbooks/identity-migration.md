@@ -175,7 +175,7 @@ migration.
 | actual | | | | n/a | |
 | memos | | | | n/a | |
 | bookorbit | | | | `groups` | |
-| tududi | | | | n/a | |
+| opentodo | | | | n/a | |
 | geopulse | | | | n/a | |
 | homarr | | | | `groups` | |
 | cloudflare-access | n/a | | | `groups` | |

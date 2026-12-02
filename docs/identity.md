@@ -125,7 +125,7 @@ provider behind its own login is a lockout.
 
 ## Identifiers
 
-The client id is the policy key. Paperless' `provider_id`, Tududi's callback slug, Memos'
+The client id is the policy key. Paperless' `provider_id`, Memos'
 provider `uid` and its `/etc/secrets` file label all derive from it, so a provider's name
 reaches no consumer and a policy rename moves the identifier with it — at the cost of
 orphaning an account linked under the previous value. There is no separate override,
@@ -354,7 +354,8 @@ above is worth the machinery.
 | Actual | none — the account is the `preferred_username` claim | none — `allowedLoginMethods = [ "openid" ]` |
 | Memos | none — local users and external identities are separate accounts | none for non-admins; the admin role keeps a password (upstream gates only the ordinary role) |
 | Langfuse | `AUTH_CUSTOM_ALLOW_ACCOUNT_LINKING` | still offered until a login is confirmed, then `AUTH_DISABLE_USERNAME_PASSWORD` |
-| Tududi, GeoPulse, BookOrbit | configured in their own settings | local admin |
+| OpenTodo | none — accounts link by issuer and subject | members: none (`OPENTODO_OIDC_SSO_ONLY`); the owner keeps a password |
+| GeoPulse, BookOrbit | configured in their own settings | local admin |
 | Inbox Zero | not an OIDC client — Google sign-in against an email allowlist | its own |
 
 ## Local administrator credential
@@ -417,7 +418,7 @@ default refuses, because that refusal surfaces as an app login error with no fle
 | Paperless | `PAPERLESS_SOCIAL_AUTO_SIGNUP=true` — upstream defaults off, which stops the identity on allauth's signup form |
 | Grafana | `allow_sign_up`, with role from the groups claim and a strict role that refuses non-admins |
 | SparkyFitness | `SPARKY_FITNESS_OIDC_AUTO_REGISTER`, admin from the client's admin group |
-| tududi | `OIDC_AUTO_PROVISION`; a provisioned account carries no password |
+| OpenTodo | "allow new accounts via SSO" in its own settings, which no environment variable sets; it creates accounts only for a verified email |
 | GeoPulse | `GEOPULSE_AUTH_OIDC_REGISTRATION_ENABLED` |
 | Memos | provisions on first SSO login while instance registration stays allowed |
 | Homarr, Karakeep, Langfuse | create the account on first OIDC sign-in; roles stay application-owned |

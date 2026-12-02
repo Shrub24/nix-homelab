@@ -10,6 +10,7 @@ own address on `shrublab.xyz`.
 | Authentik | `auth@shrublab.xyz` |
 | Vaultwarden | `vault@shrublab.xyz` |
 | Latitude | `latitude@shrublab.xyz` |
+| OpenTodo | `todo@shrublab.xyz` |
 
 Every address derives from the `domain` value in `policy/globals.nix`, which is the only place the suffix is written; a module composes `vault@${domain}` rather than repeating it. Each sender belongs to its owning aspect, not to a host's configuration.
 

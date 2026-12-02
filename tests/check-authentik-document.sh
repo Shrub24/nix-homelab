@@ -182,7 +182,7 @@ for entry in providers:
             errors.append(f"{name}: redirect {uri!r} is plaintext")
     # A provider whose identifier appears in its callback path takes it from the client id,
     # so the two cannot drift apart under a rename.
-    if name in ("paperless", "tududi"):
+    if name == "paperless":
         if not all(f"/{name}/" in uri or uri.endswith(f"/{name}") for uri in uris):
             errors.append(f"{name}: redirect {uris!r} does not carry the client id")
 

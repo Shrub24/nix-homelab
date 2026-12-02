@@ -324,8 +324,8 @@ in
           access.requireCloudflareAccess = false;
         };
 
-        tududi = {
-          subdomain = "tududi";
+        opentodo = {
+          subdomain = "todo";
           origin = {
             scheme = "http";
             provider = "oci-melb-1";
@@ -333,6 +333,7 @@ in
           };
           exposureMode = "direct";
           category = "app";
+          health.path = "/healthz";
           access.oidc.enabled = true;
           access.requireCloudflareAccess = false;
         };

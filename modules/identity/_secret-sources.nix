@@ -12,7 +12,7 @@
     paperless = ../../secrets/hosts/oci-melb-1/oidc.yaml;
     actual = ../../secrets/hosts/oci-melb-1/oidc.yaml;
     memos = ../../secrets/hosts/oci-melb-1/oidc.yaml;
-    tududi = ../../secrets/hosts/oci-melb-1/oidc.yaml;
+    opentodo = ../../secrets/hosts/oci-melb-1/oidc.yaml;
     geopulse = ../../secrets/hosts/oci-melb-1/oidc.yaml;
     homarr = ../../secrets/hosts/oci-melb-1/oidc.yaml;
     sparkyfitness = ../../secrets/hosts/oci-melb-1/oidc.yaml;

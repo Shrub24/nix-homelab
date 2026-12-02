@@ -13,8 +13,7 @@ top@{ inputs, ... }:
     {
       packages = {
         inherit (pkgs) deploy-rs;
-        inherit (inputs.nix-fleet.packages.${system}) bifrost bifrost-voyage-plugin;
-        niks3 = inputs.niks3.packages.${system}.niks3;
+        inherit (inputs.nix-fleet.packages.${system}) bifrost bifrost-voyage-plugin niks3;
         sops-bootstrap = inputs.nix-fleet.packages.${system}.sops-bootstrap;
         degoog = pkgs.callPackage ../../pkgs/degoog {
           bun2nix = inputs.bun2nix.packages.${system}.default;

@@ -679,7 +679,7 @@ Rationale:
 
 ## D-039: Dependency management ownership split between Renovate and nvfetcher
 
-Status: Accepted
+Status: Superseded by D-138
 
 Decision:
 
@@ -3790,3 +3790,25 @@ filesystem alias is needed.
 
 **References:** `modules/ai/bifrost.nix`,
 `tests/check-bifrost-gateway-contract.sh`, D-076, D-078, D-079.
+
+## D-138: The update effect moves flake inputs and package pins; Renovate keeps images and Actions
+
+**Status:** Accepted
+
+D-039 split updates between Renovate (flake inputs, OCI images) and nvfetcher (package
+sources). D-090 removed nvfetcher, and D-110 left `degoog` and `bun2nix` pinned to a release
+with Renovate regular expressions moving the tag. A regular-expression manager edits only the
+file it matched, so its proposal arrived with `flake.lock` still on the old tag and degoog's
+`bun.nix` not regenerated.
+
+nix-fleet's `ci` module now owns all three in one scheduled transaction: it refreshes
+`flake.lock`, moves each release-pinned input to its newest stable release in the file that
+declares it (`modules/knowledge/degoog.nix`, `modules/flake/inputs.nix`), and runs the registered
+package updates (`degoog`, `windows-dj-setup`) against the result. Renovate keeps only the OCI
+image references in `policy/oci-images.nix` and GitHub Actions pins, which change no
+derivation the fleet builds.
+
+This replaces the Renovate tag-tracking clauses of D-110 and D-134.
+
+**References:** `modules/flake/ci.nix`, `modules/knowledge/degoog.nix`,
+`modules/flake/inputs.nix`, `renovate.json`, D-039, D-090, D-110, D-134.

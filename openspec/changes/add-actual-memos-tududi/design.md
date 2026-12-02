@@ -1,12 +1,14 @@
 # Design
 
-## PL-1 — All three land on `oci-melb-1`
+## PL-1 — Both land on `oci-melb-1`
 
-The operator asked for the two native services directly on the OCI host, and tududi with them. All three are published services, `oci-melb-1` is the edge, and each app's state is small: nothing here needs `home-forge`'s bulk storage.
+tududi was designed here as a third placement and has since been replaced by OpenTodo (`replace-tududi-with-opentodo`); its design is removed.
+
+The operator asked for the two native services directly on the OCI host. Both are published services, `oci-melb-1` is the edge, and each app's state is small: nothing here needs `home-forge`'s bulk storage.
 
 Placement is declared once, in the host record's aspect selection, and once more as `origin.provider` in the route. Nothing about the apps is host-specific beyond that, so a later move is one aspect selection and one `origin.provider` edit.
 
-Ports, chosen for freedom on `oci-melb-1` rather than for convention, are recorded in the route and must equal the listener the service binds: Actual `5006`, Memos `5230`, tududi `3002`. The implementation confirms each against the host's existing listeners before the route is written.
+Ports, chosen for freedom on `oci-melb-1` rather than for convention, are recorded in the route and must equal the listener the service binds: Actual `5006`, Memos `5230`. The implementation confirms each against the host's existing listeners before the route is written.
 
 ## EX-1 — Published, Access off, application OIDC as the gate
 
@@ -15,7 +17,6 @@ Each route is published: `declarePublic = true`, `access.requireCloudflareAccess
 `exposureMode` follows the socket rather than the host:
 
 - Actual and Memos bind loopback (`127.0.0.1`), and the edge runs on the same machine, so both use `direct` — the mode the policy reserves for an edge-local loopback upstream.
-- tududi publishes its port to loopback (`127.0.0.1:3002:3002`) rather than sharing the host network, so its socket is edge-local like the other two and its mode is `direct`. The fallback, if the ingress module's `direct` handling does not accept a published container, is the host-networking shape the other published containers use (`tailscale-upstream`); the route task states that check.
 
 The alternative — Cloudflare Access with the app's own login disabled — was rejected: it breaks Actual's sync clients and Memos' mobile app and API tokens, which is the whole reason those two need their own identity. Tailnet-only was rejected for these two by the operator decision; it remains the tighter option per app and is worth revisiting for anything that does not need to reach a phone.
 
@@ -23,7 +24,7 @@ The alternative — Cloudflare Access with the app's own login disabled — was 
 
 Each app's OIDC configuration is derived from `services.identity.oidc.clients.<id>`, the intrinsic contract that already projects `wellknownUrl`, `issuer` and `clientId` from `policy/identity.json` plus the route, following `provider-owned-oidc-uris`. Assertions fail closed with named messages when the client, the route or the secret is missing, so a client removed from the policy cannot silently degrade into a literal URL.
 
-Client registrations: `actual` (callback from upstream's OpenID guide), `memos` (`/auth/callback`), `tududi` (callback from its `docs/10-oidc-sso.md`). Each client's secret is read from `secrets/hosts/oci-melb-1/oidc.yaml`, the host that consumes it, and the key names follow the existing `secretKeyPrefix` convention.
+Client registrations: `actual` (callback from upstream's OpenID guide), `memos` (`/auth/callback`). Each client's secret is read from `secrets/hosts/oci-melb-1/oidc.yaml`, the host that consumes it, and the key names follow the existing `secretKeyPrefix` convention.
 
 ## AC-1 — `actual` is a native service with its state on `/srv/data`
 
@@ -41,35 +42,23 @@ Memos loads its identity-provider configuration from `/etc/secrets/memos-idp-<la
 
 The provider is delivered as a systemd credential, not rendered into the shared `/etc/secrets` directory. sops-nix renders it root-owned under its default `/run/secrets/rendered`, the unit loads it with `LoadCredential=`, and `BindReadOnlyPaths=/run/credentials/memos.service:/etc/secrets` exposes only that credential directory at Memos' fixed path. The first live deployment showed why the direct render failed: `/run/secrets.d/2/rendered` is `root:root 0750`, so the `memos` account could not reach a `memos`-owned file under it, and widening that shared directory would expose every rendered secret. The bind literal is explicit because `%d` is rejected in `BindReadOnlyPaths`. A live transient-unit probe on OCI confirmed the credential bind gives the sandboxed unit read access that an unprivileged read lacks. Whether the provider is honoured at runtime still needs the deployed unit's journal, and the instance-settings fallback stands if it is not.
 
-## TU-1 — `tududi` is one Nix-managed container
-
-A single digest-pinned container from the image policy, with `virtualisation.podman` and the repository's container conventions: an explicit `dataDir` under `/srv/data/tududi` holding `db`, `uploads` and `backups`, tmpfiles ownership matched to the image's runtime uid — 1001, the uid its entrypoint drops to, since the image declares no `USER` — a `podman-tududi` unit with `RequiresMountsFor`, a restart budget, and a loopback-only port publish so the socket stays edge-local and the route can be `direct`.
-
-Verified against tududi `v1.9.1`: the redirect it registers is `{BASE_URL}/api/oidc/callback/{slug}`, so the Kanidm client's callback path is `/api/oidc/callback/kanidm`, and the issuer is declared without a trailing slash because that form is the one Kanidm advertises. The pinned image is `docker.io/chrisvel/tududi:1.9.1` at its multi-architecture index digest, which carries both fleet architectures. PKCE stays enabled even though tududi's own documentation tells operators to disable it — its source sends an S256 challenge, so the documentation contradicts the code and the code is followed, with the conflict recorded here rather than silently resolved. The client sets `enableLegacyCrypto` for the same reason as Actual — tududi validates an ID token and no source-side override exists — and the same Kanidm setting permits it.
-
-Environment: `TUDUDI_USER_EMAIL` (plain, the bootstrap admin), `TUDUDI_TRUST_PROXY=true` and `TUDUDI_ALLOWED_ORIGINS` plus `BASE_URL` set to the public route, the `OIDC_*` block from the contract, and three secret values — the bootstrap admin password, `TUDUDI_SESSION_SECRET`, and the OIDC client secret. The first two are app-local and belong in a new service-scoped secret file; the client secret belongs with the other client secrets in the host-scoped file.
-
-`TUDUDI_OIDC_SECRET_ENCRYPTION_KEY` is left unset: upstream derives it from the session secret, and introducing a third key would add rotation surface without changing the security model.
-
 ## SEC-1 — What the operator must do
 
-1. Add the three client secrets (actual, memos, tududi) to `secrets/hosts/oci-melb-1/oidc.yaml` and encrypt.
-2. Create and encrypt `secrets/services/tududi.yaml` with the bootstrap admin password and the session secret.
-3. Deploy; then verify that Memos honours the rendered provider file, falling back to configuring the provider once in its instance settings if it does not (runbook).
-4. Actual's first sign-in provisions the admin through Kanidm — under the default `ACTUAL_USER_CREATION_MODE` an Actual user with a matching name has to exist first.
+1. Add the two client secrets (actual, memos) to `secrets/hosts/oci-melb-1/oidc.yaml` and encrypt.
+2. Deploy; then verify that Memos honours the rendered provider file, falling back to configuring the provider once in its instance settings if it does not (runbook).
+3. Actual's first sign-in provisions the admin through Kanidm — under the default `ACTUAL_USER_CREATION_MODE` an Actual user with a matching name has to exist first.
 
 ## VER-1 — Verification
 
 Per-app, on evaluated configuration rather than source text:
 
 - each aspect publishes its placement and the host selects it;
-- each route's port equals the port the service or container actually listens on, and the exposure mode matches the socket;
+- each route's port equals the port the service actually listens on, and the exposure mode matches the socket;
 - each app's OIDC client resolves from the contract with a matching route key, and its `oidc.enabled` route flag agrees with the app's own enablement;
-- state paths and the state-backups registrations exist for all three;
-- tududi's mounts, uid and secret bindings are present, and its image ref carries both tag and digest.
+- state paths and the state-backups registrations exist for both.
 
-Plus the repository battery, the scaffold placement contract, the secret-scope fixture, and the identity directionality test — all of which the three new placements touch.
+Plus the repository battery, the scaffold placement contract, the secret-scope fixture, and the identity directionality test — all of which the two new placements touch.
 
 ## DOC-1 — Records
 
-`ARCHITECTURE.md`, `STRUCTURE.md` and `docs/architecture.md` gain the three placements and the Memos caveat; `docs/decisions.md` gains the decision entry for the exposure and identity choices; a runbook documents the Memos step and the two secret files the operator must encrypt. Every upstream value these decisions rest on, with its source and its unverified parts, is recorded in `docs/research/actual-memos-tududi-upstream-facts.md`.
+`ARCHITECTURE.md`, `STRUCTURE.md` and `docs/architecture.md` gain the two placements and the Memos caveat; `docs/decisions.md` gains the decision entry for the exposure and identity choices; a runbook documents the Memos step and the client secrets the operator must add. Every upstream value these decisions rest on, with its source and its unverified parts, is recorded in `docs/research/actual-memos-tududi-upstream-facts.md`.

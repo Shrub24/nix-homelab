@@ -248,11 +248,11 @@ in
       };
     };
 
-    tududi = {
-      displayName = "tududi";
+    opentodo = {
+      displayName = "OpenTodo";
       group = "Capture";
-      route = "tududi";
-      callbackPath = "/api/oidc/callback/tududi";
+      route = "opentodo";
+      callbackPath = "/api/v1/auth/oidc/callback";
       access = {
         service-admins = [
           "openid"

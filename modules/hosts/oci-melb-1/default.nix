@@ -41,7 +41,7 @@ in
         aspects.karakeep
         aspects.actual
         aspects.memos
-        aspects.tududi
+        aspects.opentodo
         aspects.inbox-zero
         aspects.homarr
         aspects.geopulse

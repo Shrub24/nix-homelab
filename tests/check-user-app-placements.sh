@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# User-app placement contract (openspec change add-actual-memos-tududi,
-# task 5.2; design VER-1).
+# User-app placement contract (openspec changes add-actual-memos-tududi and
+# replace-tududi-with-opentodo; design VER-1).
 #
-# Actual Budget, Memos and tududi are placed on oci-melb-1 by aspect selection.
+# Actual Budget, Memos and OpenTodo are placed on oci-melb-1 by aspect selection.
 # Each one is wired from three places that have to agree and can drift apart
 # without any of them failing on its own: the route in policy/web-services.nix
 # (port, exposure mode), the service that listens (its own port and bind
@@ -21,8 +21,8 @@ set -euo pipefail
 #     gate off, because the sync clients cannot carry a session;
 #   - each state path is covered by state-backups and a WAL-mode sqlite database
 #     is captured through an export rather than copied while writable;
-#   - tududi's container keeps its state on /srv/data, owned by the uid the
-#     image runs as, and its image reference carries both tag and digest.
+#   - OpenTodo runs the repository's package, keeps its secrets out of the unit
+#     environment, and waits for the /srv/data mount.
 #
 # It is evaluation-only. The artifacts themselves are proven where they run.
 
@@ -41,12 +41,11 @@ probe_selected="$(
 c: let
   routes = c.repo.web.hosts.oci-melb-1.services;
   clients = c.services.identity.oidc.clients;
-  container = c.virtualisation.oci-containers.containers.tududi or null;
-  unit = c.systemd.services.podman-tududi or null;
+  opentodo = c.systemd.services.opentodo or null;
 in {
   actualEnabled = c.services.actual.enable or false;
   memosEnabled = c.services.memos.enable or false;
-  tududiEnabled = container != null;
+  opentodoEnabled = opentodo != null;
 
   actualSettings = c.services.actual.settings or { };
   memosSettings = c.services.memos.settings or { };
@@ -54,10 +53,18 @@ in {
   actualUser = c.systemd.services.actual.serviceConfig.User or null;
   memosUser = c.systemd.services.memos.serviceConfig.User or null;
 
-  tududiContainer = if container == null then null else {
-    inherit (container) image ports volumes environmentFiles environment;
+  opentodoUnit = if opentodo == null then null else {
+    inherit (opentodo) environment;
+    execStart = opentodo.serviceConfig.ExecStart;
+    environmentFile = opentodo.serviceConfig.EnvironmentFile or null;
+    mounts = opentodo.unitConfig.RequiresMountsFor or [ ];
   };
-  tududiUnitMounts = if unit == null then null else (unit.unitConfig.RequiresMountsFor or null);
+  opentodoPackage = "${c.repo.packages.opentodo}";
+  tududi = {
+    route = c.repo.web.catalog ? tududi;
+    client = clients ? tududi;
+    image = c.repo.ociImages ? tududi;
+  };
   tmpfiles = c.systemd.tmpfiles.rules;
 
   memosIdp = let
@@ -72,8 +79,6 @@ in {
   memosWants = c.systemd.services.memos.wants or [ ];
   memosLoadCredential = c.systemd.services.memos.serviceConfig.LoadCredential or [ ];
   memosBindReadOnly = c.systemd.services.memos.serviceConfig.BindReadOnlyPaths or [ ];
-  tududiEnvContent = c.sops.templates."tududi.environment".content or "";
-  tududiAdminEmailOption = c.services.tududi ? adminEmail;
 
   routes = builtins.mapAttrs (_: r: {
     exposureMode = r.exposureMode;
@@ -85,14 +90,14 @@ in {
     originPort = r.origin.port or null;
     requireAccess = r.access.requireCloudflareAccess;
     oidcEnabled = r.access.oidc.enabled;
-  }) (builtins.intersectAttrs { actual = 1; memos = 1; tududi = 1; } routes);
+  }) (builtins.intersectAttrs { actual = 1; memos = 1; opentodo = 1; } routes);
 
   clients = builtins.mapAttrs (_: cl: { inherit (cl) clientId; })
-    (builtins.intersectAttrs { actual = 1; memos = 1; tududi = 1; } clients);
+    (builtins.intersectAttrs { actual = 1; memos = 1; opentodo = 1; } clients);
 
   backups = builtins.mapAttrs (_: b: {
     inherit (b) mode paths exclude exportPaths prepareCommands;
-  }) (builtins.intersectAttrs { actual = 1; memos = 1; tududi = 1; } c.services.state-backups.services);
+  }) (builtins.intersectAttrs { actual = 1; memos = 1; opentodo = 1; } c.services.state-backups.services);
 }
 NIX
 )"
@@ -112,13 +117,13 @@ import json, re, sys
 got = json.load(open(sys.argv[1]))
 errs = []
 
-for app in ("actual", "memos", "tududi"):
+for app in ("actual", "memos", "opentodo"):
     if not got[f"{app}Enabled"]:
         errs.append(f"{app}: selected aspect did not enable the service on oci-melb-1")
 
 routes, clients, backups = got["routes"], got["clients"], got["backups"]
 
-for app in ("actual", "memos", "tududi"):
+for app in ("actual", "memos", "opentodo"):
     r = routes.get(app)
     if r is None:
         errs.append(f"{app}: no route in the web policy")
@@ -180,28 +185,32 @@ if memos.get("MEMOS_DRIVER") != "sqlite":
 if got["memosOpenFirewall"]:
     errs.append("memos: openFirewall must stay off (the module's firewall branch reads an option it never defines)")
 
-# tududi: one pinned container whose published port is loopback-only and equals
-# the route's, state on /srv/data owned by the image's runtime uid.
-ctr = got["tududiContainer"]
-r = routes.get("tududi", {})
-if ctr:
-    image = ctr["image"]
-    want_port = f"127.0.0.1:{r.get('originPort')}:{r.get('originPort')}"
-    if ctr["ports"] != [want_port]:
-        errs.append(f"tududi: published ports {ctr['ports']!r}, want exactly {[want_port]!r} (loopback only)")
-    env = ctr["environment"]
-    if env.get("BASE_URL") != r.get("publicUrl"):
-        errs.append(f"tududi: BASE_URL {env.get('BASE_URL')!r} is not the route's public URL")
-    if env.get("TUDUDI_ALLOWED_ORIGINS") != r.get("publicUrl"):
-        errs.append(f"tududi: TUDUDI_ALLOWED_ORIGINS {env.get('TUDUDI_ALLOWED_ORIGINS')!r} is not the route's public URL")
-    if env.get("PORT") != str(r.get("originPort")):
-        errs.append(f"tududi: PORT {env.get('PORT')!r} does not match the route port {r.get('originPort')!r}")
-    if "OIDC_CLIENT_SECRET" in env or "TUDUDI_SESSION_SECRET" in env:
-        errs.append("tududi: secrets must be delivered through the rendered environment file, not the container environment")
-    if not ctr["environmentFiles"]:
-        errs.append("tududi: no rendered environment file bound")
-    if got["tududiUnitMounts"] is None or "/srv/data/tududi" not in str(got["tududiUnitMounts"]):
-        errs.append("tududi: the unit must require the /srv/data mount before it starts")
+# OpenTodo: the repository's package listening on the route's loopback port, with the
+# route's public URL as its base and every secret in the rendered environment file.
+unit = got["opentodoUnit"]
+r = routes.get("opentodo", {})
+if unit:
+    env = unit["environment"]
+    if not unit["execStart"].startswith(got["opentodoPackage"] + "/"):
+        errs.append(f"opentodo: ExecStart {unit['execStart']!r} is not the repository package")
+    if env.get("OPENTODO_ADDR") != f"127.0.0.1:{r.get('originPort')}":
+        errs.append(f"opentodo: OPENTODO_ADDR {env.get('OPENTODO_ADDR')!r}, want loopback on the route port {r.get('originPort')!r}")
+    if env.get("OPENTODO_BASE_URL") != r.get("publicUrl"):
+        errs.append(f"opentodo: OPENTODO_BASE_URL {env.get('OPENTODO_BASE_URL')!r} is not the route's public URL")
+    if env.get("OPENTODO_OIDC_CLIENT_ID") != clients.get("opentodo", {}).get("clientId"):
+        errs.append(f"opentodo: OPENTODO_OIDC_CLIENT_ID {env.get('OPENTODO_OIDC_CLIENT_ID')!r} is not the contract's client")
+    leaked = [k for k in env if re.search(r"SECRET|PASSWORD|TOKEN", k) and not k.endswith("_FILE")]
+    if leaked:
+        errs.append(f"opentodo: secrets must come from the rendered environment file, not the unit: {leaked!r}")
+    if not unit["environmentFile"]:
+        errs.append("opentodo: no rendered environment file bound")
+    if "/srv/data/opentodo" not in unit["mounts"]:
+        errs.append("opentodo: the unit must require the /srv/data mount before it starts")
+
+# tududi was replaced, not kept beside OpenTodo.
+for kind, present in got["tududi"].items():
+    if present:
+        errs.append(f"tududi: a {kind} is still declared")
 
 # Memos loads its identity provider from /etc/secrets at startup. That directory
 # is shared and stays root-owned, so the unit must receive the provider as its
@@ -253,16 +262,12 @@ else:
     if not re.search(r'"clientSecret":\s*"<SOPS:[0-9a-f]+:PLACEHOLDER>"', idp["content"]):
         errs.append("memos: clientSecret must be a sops placeholder, never an inline value")
 
-# tududi's bootstrap address is app-local secret material, not Nix configuration.
-if "TUDUDI_USER_EMAIL=" not in got["tududiEnvContent"]:
-    errs.append("tududi: the rendered environment carries no TUDUDI_USER_EMAIL")
-
 # Backups: all three registered; each live WAL-mode database is exported, and its
 # live files are not part of any raw path.
 want_db = {
     "actual": ("/srv/data/actual/server-files/account.sqlite", "/srv/data/state-backups/actual/account.sqlite"),
     "memos": ("/srv/data/memos/memos_prod.db", "/srv/data/state-backups/memos/memos_prod.db"),
-    "tududi": ("/srv/data/tududi/db/production.sqlite3", "/srv/data/state-backups/tududi/production.sqlite3"),
+    "opentodo": ("/srv/data/opentodo/opentodo.db", "/srv/data/state-backups/opentodo/opentodo.db"),
 }
 for app, (live, export) in want_db.items():
     b = backups.get(app)

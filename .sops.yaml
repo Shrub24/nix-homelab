@@ -92,7 +92,7 @@ creation_rules:
       - age:
           - *owner_age
           - *oci_melb_1_age
-  - path_regex: ^secrets/services/tududi\.ya?ml$
+  - path_regex: ^secrets/services/opentodo\.ya?ml$
     key_groups:
       - age:
           - *owner_age

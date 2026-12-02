@@ -25,6 +25,7 @@
           src = inputs.degoog;
         };
         bookorbit-plugins = pkgs.callPackage ../../pkgs/bookorbit-plugins { };
+        opentodo = pkgs.callPackage ../../pkgs/opentodo { };
       };
     };
 }

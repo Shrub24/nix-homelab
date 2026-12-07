@@ -22,6 +22,6 @@ jobs:
           # The tracked-source contract compares the Git index against the tree.
           fetch-depth: 0
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Run the repository's contract tests
         run: nix develop --command just checks all

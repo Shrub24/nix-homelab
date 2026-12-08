@@ -44,7 +44,8 @@ let
     // {
       clientId = name;
       inherit scopes;
-      inherit (provider) providerName groupsClaim;
+      inherit (policy) providerName;
+      inherit (provider) groupsClaim;
     };
 
   # A group typo would silently void that client's access, so it fails by name.

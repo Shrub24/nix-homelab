@@ -5,8 +5,6 @@ let
   issuer = slug: "${providerUrl}/application/o/${slug}/";
 in
 {
-  providerName = "Authentik";
-
   # The generated `groups` scope mapping releases group names under this claim.
   groupsClaim = "groups";
 

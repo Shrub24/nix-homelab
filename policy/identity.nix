@@ -13,6 +13,10 @@ in
   # own aspect and is not redirected by this value.
   inherit provider;
 
+  # What applications call the provider on their sign-in screens. It names the fleet rather
+  # than the implementation, so a provider swap does not rename every button.
+  providerName = "Shrublab";
+
   # A provider's route carries its public identity; a null route makes selecting that
   # provider fail closed instead of inventing a URL.
   providers = {

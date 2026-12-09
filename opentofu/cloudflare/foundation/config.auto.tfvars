@@ -2,7 +2,7 @@
 # Keep only secrets and infra-sensitive identifiers in encrypted SOPS sources.
 
 # Cloudflare Access upstream IdP (Authentik generic OIDC)
-idp_name      = "Authentik"
+idp_name      = "Shrublab"
 idp_auth_url  = "https://auth.shrublab.xyz/application/o/authorize/"
 idp_token_url = "https://auth.shrublab.xyz/application/o/token/"
 idp_certs_url = "https://auth.shrublab.xyz/application/o/cloudflare-access/jwks/"

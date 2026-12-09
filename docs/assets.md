@@ -73,8 +73,8 @@ service module registers assets, so adding an application tile is one policy ent
 | Karakeep | `selfhst/icons/svg/karakeep.svg` | `cdn.jsdelivr.net` |
 | Langfuse | `web/public/icon.svg` | `raw.githubusercontent.com` |
 | Memos | `dashboard-icons/svg/memos.svg` | `cdn.jsdelivr.net` |
+| OpenTodo | `web/public/favicon.svg` | `raw.githubusercontent.com` |
 | Paperless | `selfhst/icons/svg/paperless-ngx.svg` | `cdn.jsdelivr.net` |
-| tududi | `selfhst/icons/svg/tududi-light.svg` | `cdn.jsdelivr.net` |
 
 A tile renders even while its application is unreachable, because the artwork comes from a CDN
 rather than the service; a tile is blank only while that CDN is unreachable. Published third-party

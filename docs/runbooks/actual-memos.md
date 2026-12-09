@@ -1,39 +1,28 @@
-# Actual Budget, Memos and tududi
+# Actual Budget and Memos
 
 ## Placement and readiness
 
-All three applications are selected on `oci-melb-1`. Actual Budget and Memos use native nixpkgs services; tududi uses a digest-pinned container with loopback port publication. The edge publishes their application-authenticated routes without Cloudflare Access:
+Both applications are selected on `oci-melb-1` and run as native nixpkgs services. The edge publishes their application-authenticated routes without Cloudflare Access:
 
 | Application | Public URL | Loopback port | Callback path |
 | --- | --- | --- | --- |
 | Actual Budget | https://budget.shrublab.xyz | 5006 | `/openid/callback` |
 | Memos | https://memos.shrublab.xyz | 5230 | `/auth/callback` |
-| tududi | https://tududi.shrublab.xyz | 3002 | `/api/oidc/callback/tududi` |
 
 Implementation is not deployment evidence. Initial login, Memos' provider-file access under its systemd sandbox, and client compatibility still need live verification.
 
 ## Operator secret preparation
 
-Only the operator creates or edits encrypted secrets. Do not deploy until both files contain the required keys.
+Only the operator creates or edits encrypted secrets. Do not deploy until the file contains the required keys.
 
-1. Export `TUDUDI_ADMIN_EMAIL` to the intended local recovery account's address, then run:
-
-   ```sh
-   just secrets bootstrap secrets/services/tududi.yaml
-   sops updatekeys secrets/services/tududi.yaml
-   ```
-
-   The template generates `tududi/admin_password` and `tududi/session_secret` and takes `tududi/admin_email` from that environment variable. An omitted address renders empty and disables bootstrap-account creation; it does not create a usable password recovery account. Retain the generated password securely. This is an initial-account bootstrap, not a promise that changing the secret later rotates an existing account's password.
-
-2. In `secrets/hosts/oci-melb-1/oidc.yaml`, provide:
+1. In `secrets/hosts/oci-melb-1/oidc.yaml`, provide:
 
    - `actual/client_secret`
    - `memos/client_secret`
-   - `tududi/client_secret`
 
    Each value must match the corresponding OAuth2 client's secret in the identity provider. Its provisioning source map and the application read the same key. Do not substitute a separate application-side credential.
 
-3. Track the encrypted file and refresh the Git index before evaluation (`git add -A`). Run `treefmt --fail-on-change`, `just checks all` and strict OpenSpec validation. The scaffold test must pass in full; a lazy option probe is not sufficient.
+2. Track the encrypted file and refresh the Git index before evaluation (`git add -A`). Run `treefmt --fail-on-change`, `just checks all` and strict OpenSpec validation. The scaffold test must pass in full; a lazy option probe is not sufficient.
 
 ## Rollout
 
@@ -43,7 +32,7 @@ The identity provider runs on `oci-melb-1` beside these applications, so the blu
 just deploy oci-melb-1
 ```
 
-Check `actual.service`, `memos.service` and `podman-tududi.service` and their journals. Test browser login for each app with an authorized identity. Also test Actual's sync client and Memos' token/API or mobile access: a browser-only success does not establish client compatibility. Actual keeps password login available because its OpenID integration is upstream preview functionality. Its user provisioning and the inferred RS256 compatibility settings for Actual and tududi require a real login test.
+Check `actual.service` and `memos.service` and their journals. Test browser login for each app with an authorized identity. Also test Actual's sync client and Memos' token/API or mobile access: a browser-only success does not establish client compatibility. Actual keeps password login available because its OpenID integration is upstream preview functionality. Its user provisioning and the inferred RS256 compatibility settings for Actual require a real login test.
 
 ### Actual account admission
 
@@ -82,7 +71,7 @@ Repeat the login and client checks. This fallback lives in Memos' database, not 
 
 ## State and recovery
 
-State lives under `/srv/data/{actual,memos,tududi}`. State-backups exports Actual's `server-files/account.sqlite`, Memos' `memos_prod.db`, and tududi's `db/production.sqlite3` with read-only `sqlite3 .backup` before restic runs. A missing source fails the capture rather than creating an empty database. Memos' live database and WAL files are excluded from its raw directory copy; tududi's raw capture includes uploads and backups, not its live database directory.
+State lives under `/srv/data/{actual,memos}`. State-backups exports Actual's `server-files/account.sqlite` and Memos' `memos_prod.db` with read-only `sqlite3 .backup` before restic runs. A missing source fails the capture rather than creating an empty database. Memos' live database and WAL files are excluded from its raw directory copy.
 
 Actual's `user-files` are still copied raw. Their format and consistency under concurrent writes have not been established; do not describe that part as a proven coherent backup. Use the [state restore runbook](state-restore.md), restoring each exported database to its live location while its service is stopped. Verify application data and login after restoration.
 

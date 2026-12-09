@@ -2661,7 +2661,7 @@ needs trusted-user authority for ssh-ng's store operation.
 
 **Alternatives considered:** Cloudflare Access in front of these applications was rejected because sync, mobile and API clients cannot be assumed to carry its browser session. A manual Memos provider was initially planned because its documentation emphasized instance settings; source verification established the pinned version's file loader, so manual configuration is retained only as a live-deployment fallback.
 
-**Consequences:** Public routes rely on the application's own authentication and must pass real login and client checks before acceptance. Memos file access under its systemd sandbox remains unverified. A fallback provider belongs to its database and is lost on a bare reimage without database restoration. Primary SQLite databases use export-first backups; Actual's raw user-file consistency remains unresolved. The operator must prepare the tududi secret file and three host-scoped OAuth2 client secrets before rollout. See `docs/runbooks/actual-memos-tududi.md`.
+**Consequences:** Public routes rely on the application's own authentication and must pass real login and client checks before acceptance. Memos file access under its systemd sandbox remains unverified. A fallback provider belongs to its database and is lost on a bare reimage without database restoration. Primary SQLite databases use export-first backups; Actual's raw user-file consistency remains unresolved. The operator must prepare the tududi secret file and three host-scoped OAuth2 client secrets before rollout. See `docs/runbooks/actual-memos.md`.
 
 ## D-090: Routine CI is validation-only, and package pins move through nix-fleet's package-updates contract
 
@@ -3812,3 +3812,35 @@ This replaces the Renovate tag-tracking clauses of D-110 and D-134.
 
 **References:** `modules/flake/ci.nix`, `modules/knowledge/degoog.nix`,
 `modules/flake/inputs.nix`, `renovate.json`, D-039, D-090, D-110, D-134.
+
+## D-139: OpenTodo replaces tududi, built from source under the release's signature
+
+**Status:** Accepted; implemented on `oci-melb-1`, not deployed. Supersedes D-091 for tududi only.
+
+tududi had been used once, so it is removed with no data migration. OpenTodo is one static Go
+binary with its web app embedded and one SQLite database, and it brings the mobile, CalDAV and
+MCP clients tududi lacked.
+
+The release signs the web app's file list. A device that installed a signed app refuses a
+self-built one once upstream enforces the signature, and never moves back from signed to
+self-built. So the web app is built from the release source and embedded with the release's
+signed manifest, and the build fails unless the built files are byte for byte the ones that
+manifest signs. The server is therefore this repository's own build, while every installed app
+sees an officially signed one.
+
+**Alternatives considered:** The digest-pinned official image and the static release binary
+keep the signature at no build cost but leave the artifact unowned; either remains the fallback.
+A local signing key would put every device on a key the fleet must hold and rotate. The GeoPulse
+source build was retired because its Maven fetch hashes differed by platform and needed manual
+regeneration; OpenTodo's Go and npm fetches are refreshed by `nix-update`.
+
+**Consequences:** Each OpenTodo release, and each nixpkgs bump that moves Node or Go, rebuilds the
+package (about 8.5 minutes for the web app and 2.5 for the server on home-forge). A toolchain or
+platform change that alters the built bytes fails the build rather than shipping a self-built app.
+If that happens on aarch64, or on two consecutive bumps, the aspect moves to the official image.
+Allowing new accounts through single sign-on and linking the owner's provider identity are
+database settings with no configuration surface, so they are operator acceptance steps restored
+with the database.
+
+**References:** `pkgs/opentodo/default.nix`, `modules/apps/opentodo.nix`,
+`openspec/changes/replace-tududi-with-opentodo/design.md`, `docs/opentodo.md`, D-091.

@@ -21,6 +21,7 @@ top@{ inputs, ... }:
         };
         windows-dj-setup = pkgs.callPackage ../../pkgs/windows-dj-setup { };
         bookorbit-plugins = pkgs.callPackage ../../pkgs/bookorbit-plugins { };
+        opentodo = pkgs.callPackage ../../pkgs/opentodo { };
         host-la-admin-1 = top.config.flake.deploy.nodes.la-admin-1.profiles.system.path;
         host-oci-melb-1 = top.config.flake.deploy.nodes.oci-melb-1.profiles.system.path;
         host-home-forge = top.config.flake.deploy.nodes.home-forge.profiles.system.path;

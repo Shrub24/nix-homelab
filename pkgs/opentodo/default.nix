@@ -14,13 +14,13 @@
 }:
 
 let
-  version = "1.13.3";
+  version = "1.29.0";
 
   src = fetchFromGitHub {
     owner = "OpenTodoApp";
     repo = "OpenTodo";
     tag = "v${version}";
-    hash = "sha256-iEipmn5VszdWdmJdQgIE9aSQxUnNhqLehBe1EjajtlA=";
+    hash = "sha256-sY/HNiWOTZObIdIyfhza1oAcR3/DhEZQEbIDjPCCnrg=";
   };
 
   # The release signs the web app's file list. Installed apps that trusted that
@@ -28,7 +28,7 @@ let
   # is only valid while the files listed are byte for byte the release's.
   releaseManifest = fetchurl {
     url = "https://github.com/OpenTodoApp/OpenTodo/releases/download/v${version}/opentodo-web-manifest-v${version}.json";
-    hash = "sha256-++8akwNu+22AxZ990dlV2OtQusFwEW9CTOm7CEowhjY=";
+    hash = "sha256-2UmyLFV8QsHe5OVpsNpHVD78AEHJi3UsxYNXrs+Y0KI=";
   };
 
   web = buildNpmPackage {
@@ -41,7 +41,7 @@ let
       chmod -R u+w "$sourceRoot/.."
     '';
 
-    npmDepsHash = "sha256-H1pwDBrkb2PiL+8UOck4lC7UESdwY21nbqiAuqOnE00=";
+    npmDepsHash = "sha256-JWLlRBfFA6V8YsGr92UEIw3Ka47z42Gyg0yZSgB8VMk=";
 
     # Embedded in the app; the release build sets it the same way.
     env.OPENTODO_VERSION = "v${version}";
@@ -67,7 +67,7 @@ let
 
   goModule = {
     inherit version src;
-    vendorHash = "sha256-iEVu/L6LXBa51kn9R0mA9NZRM42xIFtbC/uGUiAZhBo=";
+    vendorHash = "sha256-vJWRSoPZjwtVrAPTGFRA6s+jA8pIGL0CJWherZniORc=";
     env.CGO_ENABLED = 0;
   };
 
